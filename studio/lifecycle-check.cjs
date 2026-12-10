@@ -6,7 +6,7 @@ const until = async (f, what = 'state', ms = 10000) => { for (let i = 0; i < ms 
 
 (async () => {
   // 1) dependency chain + waiting on another agent + auto wake + Leader confirms
-  let implTurns = 0, reviewTurns = 0, leaderChecks = 0;
+  let implTurns = 0, leaderChecks = 0;
   let { env, api } = makeEnv((agent, text) => {
     if (text.includes('LEADER (foreman)')) return JSON.stringify({ message: 'ok', subtasks: [
       { title: 'impl', agent: 'codex', instructions: 'build' },
@@ -14,7 +14,7 @@ const until = async (f, what = 'state', ms = 10000) => { for (let i = 0; i < ms 
       { title: 'merge', agent: 'codex', instructions: 'merge', after: [1] } ] });
     if (text.includes('Every current card has ended')) { leaderChecks++; return '{"done":true,"report":"全部完成"}'; }
     if (text.includes('"impl"') || text.includes('Task: impl')) { implTurns++; return implTurns === 1 ? 'Opened PR.\nSTATUS: WAITING_AGENT: antigravity: review' : 'Applied review.\nSTATUS: DONE'; }
-    if (text.includes('Task: review')) { reviewTurns++; return 'Looks good, one nit.\nSTATUS: DONE'; }
+    if (text.includes('Task: review')) return 'Looks good, one nit.\nSTATUS: DONE';
     if (text.includes('Task: merge')) return 'Merged.\nSTATUS: DONE';
     return 'STATUS: DONE';
   });
@@ -122,7 +122,6 @@ const until = async (f, what = 'state', ms = 10000) => { for (let i = 0; i < ms 
   console.log('7 after-done modes (stop / suggest / auto + limit / no limit): PASS');
 
   // 8) instructions mid-job: the Leader tells the working card, cancels a waiting card and adds one
-  let implTurn = 0;
   ({ env, api } = makeEnv(async (agent, text) => {
     if (text.includes('LEADER (foreman)')) return '{"message":"ok","subtasks":[{"title":"impl","agent":"codex","instructions":"build it red"},{"title":"docs","agent":"antigravity","instructions":"write docs","after":[0]}]}';
     if (text.includes('the user sent new instructions')) {
@@ -130,7 +129,7 @@ const until = async (f, what = 'state', ms = 10000) => { for (let i = 0; i < ms 
       return JSON.stringify({ message: '改成藍色，文件先不寫', tell: [{ card: id('impl'), note: 'use blue instead of red' }], cancel: [id('docs')], add: [{ title: 'check colors', agent: 'antigravity', instructions: 'check' }] });
     }
     if (text.includes('Every current card has ended')) return '{"done":true,"report":"ok"}';
-    if (text.includes('Task: impl')) { implTurn++; await new Promise((r) => setTimeout(r, 120)); return 'Built it red.\nSTATUS: DONE'; }
+    if (text.includes('Task: impl')) { await new Promise((r) => setTimeout(r, 120)); return 'Built it red.\nSTATUS: DONE'; }
     if (text.startsWith('New instruction from the user')) return 'Switched to blue.\nSTATUS: DONE';
     return 'ok\nSTATUS: DONE';
   }));
@@ -376,7 +375,6 @@ const until = async (f, what = 'state', ms = 10000) => { for (let i = 0; i < ms 
     return 'ok' + String.fromCharCode(10) + 'STATUS: DONE';
   };
   const mkW = (repo) => { const x = newW(); x.project = repo.d; x.run.project = repo.d; return x; };
-  const LOCKS = {};
 
   // a) the lock file exists while a writer works and is gone afterwards; the fingerprint is saved
   let repo = mkRepo(), sawLock = false;
@@ -533,9 +531,8 @@ const until = async (f, what = 'state', ms = 10000) => { for (let i = 0; i < ms 
     gClaude.open(); assert.ok(await waitFor(() => c.status === 'DONE'));
     assert.strictEqual(turnsBy.filter((a) => a === 'codex').length, codexTurns, 'Codex never runs again after the handoff');
     // D) restart: the old (pre-handoff) record of the job must not bring Codex back to life
-    const rt2 = rt; const ran2 = [];
+    const ran2 = [];
     const wkPaused = jobOf(repo); wkPaused.run = { ...before.run, paused: true, active: false }; wkPaused.tasks = before.tasks.map((t) => ({ ...t, status: 'PAUSED' }));
-    const E1b = leaseEnv(async () => DONE, mkTmp('lease-rt-'));
     // lease file of a Studio that handed the paused card to Claude and was then closed
     const rtD = mkTmp('lease-rt-'); const repoD = mkRepo(); let wD;
     const ED1 = leaseEnv(async () => DONE, rtD, keepRuns);
@@ -1369,13 +1366,13 @@ const until = async (f, what = 'state', ms = 10000) => { for (let i = 0; i < ms 
 
   { // 33) ASK_LEADER: the worker's question goes to the leader; answer → continue, needs_user → the user, garbage → decide yourself, third time → the leader takes the card
     const askPrompt = (text) => text.includes('asks YOU (not the user)');
-    let mode = 'answer', implTurns = 0, leaderAsks = 0;
+    let mode = 'answer', leaderAsks = 0;
     ({ env, api } = makeEnv((agent, text) => {
       if (text.includes('LEADER (foreman)')) return '{"message":"ok","subtasks":[{"title":"impl","agent":"codex","instructions":"build the thing"}]}';
       if (text.includes('Every current card has ended')) return '{"done":true,"report":"ok"}';
       if (askPrompt(text)) { leaderAsks++; return mode === 'answer' ? '{"answer":"Use the shared component"}' : mode === 'user' ? '{"needs_user":"要共用元件還是只改這一頁？","options":["共用","只改這頁"]}' : 'I am not sure.'; }
       if (text.startsWith('Update from Multi-Agent Studio') && agent === 'codex') return 'Done as told.\nSTATUS: DONE';
-      if (text.includes('Task: impl')) { implTurns++; return agent === 'claude' ? 'Leader did it.\nSTATUS: DONE' : 'Two ways.\nSTATUS: ASK_LEADER: shared component or page-only?\nOPTIONS: shared | page-only'; }
+      if (text.includes('Task: impl')) return agent === 'claude' ? 'Leader did it.\nSTATUS: DONE' : 'Two ways.\nSTATUS: ASK_LEADER: shared component or page-only?\nOPTIONS: shared | page-only';
       return 'STATUS: DONE';
     }));
     w = newW(); env.S.workspaces.push(w);
