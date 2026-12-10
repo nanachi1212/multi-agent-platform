@@ -4218,7 +4218,7 @@ async function startManagedRuntimeStep(body) {
   let smoke, runtime;
   try {
     if (isolated) {
-      smoke = await createSmokeEnvironment({ project: workspace, runId: run.id, cardId: task.id, preferredPort: port, baseEnv: {} });
+      smoke = await createSmokeEnvironment({ project: workspace, runId: run.id, preferredPort: port, baseEnv: {} });
       dataDir = smoke.dataDir; port = smoke.port;
     }
     const occupied = await checkPortOwnership(port, { desiredJobId: run.id, desiredDataDir: dataDir, rtDir: RT });

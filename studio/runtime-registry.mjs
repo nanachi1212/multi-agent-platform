@@ -10,13 +10,7 @@ import { writeJson } from './state-files.mjs'; // circular with state-files.mjs:
 // ---------- System Process & Port Helpers (Windows-first) ----------
 
 function execPowerShell(cmd) {
-  return new Promise((resolve, reject) => {
-    const command = '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); ' + cmd;
-    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], { windowsHide: true, timeout: 10000 }, (err, stdout, stderr) => {
-      if (err) return reject(new Error(stderr || err.message));
-      resolve(String(stdout || ''));
-    });
-  });
+  return execCmd('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); ' + cmd]);
 }
 
 function execCmd(cmd, args) {

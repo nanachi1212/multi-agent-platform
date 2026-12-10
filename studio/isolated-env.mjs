@@ -75,7 +75,6 @@ export async function allocateIsolatedPort(preferredPort = 3020, range = [3020, 
 export async function createSmokeEnvironment({
   project,
   runId,
-  cardId = null,
   baseEnv = process.env,
   preferredPort = 3020
 } = {}) {
